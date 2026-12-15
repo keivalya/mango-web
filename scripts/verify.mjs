@@ -109,7 +109,7 @@ for (const [width, height] of [[320, 640], [390, 844], [768, 1024], [1024, 768],
       button: box(".github").height,
     };
   });
-  check(live && !first.overflowX && !first.clipped.length && first.text === "From idea to robot." && first.size >= 42 && first.size <= 104 && errors.length === 0,
+  check(live && !first.overflowX && !first.clipped.length && first.text === "from idea to robot." && first.size >= 42 && first.size <= 104 && errors.length === 0,
     `${width}×${height} first frame`, `h1 ${first.size}px, button ${first.button}px${first.clipped.length ? `, clipped ${first.clipped}` : ""}${errors.length ? `, ${errors}` : ""}`);
   check(first.links.length === 1 && first.links[0] === "https://github.com/keivalya/mango", `${width} single outbound link`, first.links.join(", "));
   if (shots) await page.screenshot({ path: `${shots}/v-${width}-robot.png` });
@@ -228,7 +228,7 @@ for (const [width, height] of [[320, 640], [390, 844], [768, 1024], [1024, 768],
   check(fps.median >= 55, "frame rate while scrolling the story", `median ${fps.median.toFixed(0)} fps, p95 frame ${fps.p95.toFixed(1)} ms`);
   check(sizes.critical < 500, "critical transfer", `${sizes.critical.toFixed(0)} KB`);
   check(sizes.total < 3072, "total transfer", `${sizes.total.toFixed(0)} KB`);
-  console.log("      ", sizes.files.join(" · "));
+  console.log("      ", sizes.files.join(", "));
   const idle = await rest(page);
   check(idle, "renders on demand (idle canvas unchanged)");
   check(errors.length === 0, "no console errors", errors.join(" | "));
@@ -301,7 +301,7 @@ async function stillStory(page, label) {
     height: document.querySelector(".story").offsetHeight / innerHeight,
     link: document.querySelector(".github").href,
   }));
-  check(state.h1 === "From idea to robot." && state.poster > 0 && Math.abs(state.height - 1) < 0.01, "without JavaScript: one complete frame", JSON.stringify(state));
+  check(state.h1 === "from idea to robot." && state.poster > 0 && Math.abs(state.height - 1) < 0.01, "without JavaScript: one complete frame", JSON.stringify(state));
   if (shots) await page.screenshot({ path: `${shots}/v-nojs.png` });
   await context.close();
 }

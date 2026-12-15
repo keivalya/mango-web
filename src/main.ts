@@ -35,8 +35,8 @@ const fmt = (v: number) => (Math.abs(v) < 0.005 ? 0 : v).toFixed(2).replace("-",
 function setReadout(r: Readout) {
   if (r.corner) {
     const c = r.corner;
-    corner.innerHTML = `<b>Corner ${c.index}</b> · Fine marker at (${fmt(c.x)}, ${fmt(c.y)}) mm · ${c.error.toFixed(2)} mm from the requested path`;
-  } else corner.innerHTML = `<b>Start</b> · Fine marker at (0.00, 0.00) mm`;
+    corner.innerHTML = `<b>Corner ${c.index}:</b> fine marker at (${fmt(c.x)}, ${fmt(c.y)}) mm, ${c.error.toFixed(2)} mm from the requested path`;
+  } else corner.innerHTML = `<b>Start:</b> fine marker at (0.00, 0.00) mm`;
   timeText.textContent = `${r.time.toFixed(2)} s / 8.00 s`;
   stage.style.setProperty("--t", (r.time / 8).toFixed(4));
   // Opening the robot by hand lets the headline step back.
