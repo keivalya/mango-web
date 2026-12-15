@@ -1,13 +1,13 @@
 # Mango website
 
-The one-page site for [Mango](https://github.com/keivalya/mango), at https://www.keivalya.com/mango-web/.
+The one-page site for [Mango](https://github.com/keivalya/mango), at https://mango.keivalya.com/.
 Vite, TypeScript and Three.js.
 
 ```sh
 npm ci
-npm run dev        # http://localhost:5173/mango-web/
+npm run dev        # http://localhost:5173/
 npm run build      # type-check, then write dist/
-npm run preview    # serve dist/ at http://localhost:4173/mango-web/
+npm run preview    # serve dist/ at http://localhost:4173/
 ```
 
 ## The story
@@ -63,7 +63,7 @@ directions, and there is no scroll-jacking.
 
 ## Checks
 
-`npm run verify -- http://localhost:4173/mango-web/` runs against `npm run preview`. It checks:
+`npm run verify -- http://localhost:4173/` runs against `npm run preview`. It checks:
 
 - the first frame, the single link, every story moment and scrolling back, at 320, 390, 768, 1024,
   1440 and 1920px;
@@ -80,3 +80,7 @@ unevenly, and a busy machine inflates INP. Set `HEADED=1` to measure on a real d
 
 `.github/workflows/pages.yml` builds and deploys on every push to `main`, or by hand. The
 repository's Pages source must be "GitHub Actions".
+
+The site is served from the root of the custom domain `mango.keivalya.com`, which is set in the
+repository's Pages settings, with a DNS `CNAME` record from `mango` to `keivalya.github.io`. Keep
+`base: "/"` in `vite.config.ts`: any other base breaks every asset path on the live site.
