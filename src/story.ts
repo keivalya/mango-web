@@ -41,7 +41,7 @@ export type CameraKey = { azimuth: number; elevation: number; distance: number; 
 // Camera compositions. Azimuth is around the vertical from the robot's front, in degrees;
 // target in world units (1 unit = 100 mm); lift shifts the frame so the subject sits low.
 const CAMERAS: [number, CameraKey][] = [
-  [0, { azimuth: -46, elevation: 17, distance: 7.0, tx: 0, ty: 0.26, tz: 0, lift: 0 }],
+  [0, { azimuth: -46, elevation: 17, distance: 7.5, tx: 0, ty: 0.4, tz: 0, lift: 0 }],
   [0.2, { azimuth: -30, elevation: 24, distance: 7.6, tx: 0, ty: 0.24, tz: 0, lift: 0 }],
   [0.4, { azimuth: -32, elevation: 26, distance: 7.4, tx: 0, ty: 0.22, tz: 0, lift: 0 }],
   [0.55, { azimuth: -40, elevation: 18, distance: 10.2, tx: 0, ty: 0.42, tz: 0, lift: 0 }],

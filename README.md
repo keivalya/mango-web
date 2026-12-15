@@ -10,6 +10,16 @@ npm run build      # type-check, then write dist/
 npm run preview    # serve dist/ at http://localhost:4173/
 ```
 
+## The opening frame
+
+Mango is not one robot, so the first frame is not one robot. Under the headline, the end of a
+request is typed ("a robot that walks.") while the robot built from it rises from the floor like a
+print, holds, and sinks away for the next: Doodle first, then fifteen other Mango builds, each from
+its own one-line request. Every robot is scaled to take Doodle's place in the frame, no taller on
+screen than Doodle, so the words above stay clear. Each one is fetched just before its turn.
+Scrolling brings Doodle back, and the story follows it. A click on any other robot holds it there
+for a few seconds. Reduced motion and `?hold` keep Doodle in place.
+
 ## The story
 
 One scroll tells how Mango turns a sentence into Doodle, the drawing robot in Mango's
@@ -44,9 +54,14 @@ directions, and there is no scroll-jacking.
   - `materials.ts` holds the printed, aluminium, rubber and felt surfaces;
   - `shadow.ts` is the contact shadow;
   - `studio.ts` is the environment lighting;
-  - `stage.ts` holds the camera, input, labels and render-on-demand loop.
+  - `fleet.ts` loads the other robots of the opening frame, measures each as the opening camera
+    sees it, and scales it to Doodle's place;
+  - `stage.ts` holds the camera, input, labels, the opening frame's sequence and the
+    render-on-demand loop.
+- `src/fleet.json` lists those robots in order, with the end of each one's request.
 - `public/`:
   - `doodle.glb`, the Meshopt-compressed model;
+  - `fleet/`, one Meshopt-compressed model per robot of the opening frame, 30 to 70 KB each;
   - `stills/`, the poster and fallback frames, with `stills.json` for their label positions;
   - the Geist subset (OFL, licence alongside), the favicon and `og.jpg`.
 
@@ -56,6 +71,11 @@ directions, and there is no scroll-jacking.
   The export includes the true CAD feature edges for the wireframe. It reads Doodle from a Mango
   checkout and uses that checkout's `.venv` with build123d: `../mango` by default, or set
   `MANGO=/path/to/mango`. The site build does not need it.
+- **Robots of the opening frame.** `npm run fleet` packs them into `public/fleet/` and
+  `src/fleet.json`. It reads a folder of Mango builds, one per robot (`robot.json` with its parts,
+  materials and colours, and an STL per part): `../mango-countless/render/robots` by default, or
+  set `FLEET=/path/to/robots`. The order and the request endings are at the top of
+  `scripts/pack_fleet.mjs`.
 - **Stills and social image.** The posters, the fallback stills and `og.jpg` are rendered from the
   live scene with the poster camera, so the first frame and the live scene match. After changing
   the scene, run `npm run dev` and then `npm run capture`. It uses the installed Chrome through
@@ -67,11 +87,15 @@ directions, and there is no scroll-jacking.
 
 - the first frame, the single link, every story moment and scrolling back, at 320, 390, 768, 1024,
   1440 and 1920px;
-- click, drag, keyboard and touch inspection, each returning to the composed view;
+- the opening frame: Doodle first, then each robot in order as its request is typed, no long tasks
+  while robots load, a still scene while one holds, a click that holds a robot, Doodle's return on
+  scrolling, and robots that fail to load being skipped;
+- click, drag, keyboard and touch inspection, each returning to the composed view (with `?hold`,
+  so Doodle stays in the opening frame);
 - that the scene renders on demand: no frames at rest;
 - the reduced-motion, no-WebGL, failed-model and no-JavaScript fallbacks;
 - throttled mobile and slow-network loads;
-- LCP, CLS, INP, frame rate and transfer size.
+- LCP, CLS, INP, frame rate and transfer size, counting every robot of the opening frame.
 
 Pass a folder as a second argument to save screenshots. Headless Chrome paces animation frames
 unevenly, and a busy machine inflates INP. Set `HEADED=1` to measure on a real display.

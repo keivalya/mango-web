@@ -21,7 +21,7 @@ type Detail = {
 };
 
 /** Hooks a MeshPhysicalMaterial so its fragment shader can read the CAD-space position. */
-function detailed(material: MeshPhysicalMaterial, detail: Detail, key: string): MeshPhysicalMaterial {
+export function detailed(material: MeshPhysicalMaterial, detail: Detail, key: string): MeshPhysicalMaterial {
   material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vCad;")

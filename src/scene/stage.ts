@@ -1,6 +1,8 @@
 // The live product scene. Everything shown is a pure function of scroll progress plus the
-// visitor's own inspection (pointer, drag, click), so any frame can be reproduced exactly.
-// It renders only while something changes.
+// visitor's own inspection (pointer, drag, click), so any frame can be reproduced exactly. The one
+// exception is the opening frame, which prints robot after robot, each from its own request, until
+// the visitor scrolls; then Doodle takes the stage for the story. It renders only while something
+// changes.
 
 import {
   Box3,
@@ -17,6 +19,7 @@ import {
   LineDashedMaterial,
   LineSegments,
   MathUtils,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   NeutralToneMapping,
@@ -40,6 +43,7 @@ import {
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { buildDoodle, type PartKey } from "./doodle";
+import { fleetMaterials, loadRobot, silhouette, type FleetEntry, type FleetRobot, type OpeningView } from "./fleet";
 import { Replay } from "./kinematics";
 import { ContactShadow } from "./shadow";
 import { studioEnvironment } from "./studio";
@@ -57,6 +61,12 @@ export type StageOptions = {
   onProgress: (fraction: number) => void;
   onFirstFrame: () => void;
   onFrame: (labels: Label[], readout: Readout) => void;
+  /** The other robots of the opening frame, in order, and the folder their models are in. */
+  fleet?: { base: string; robots: FleetEntry[] };
+  /** The end of the request typed in the opening frame, and how many of its characters show. */
+  onHero?: (word: string, chars: number) => void;
+  /** Keep Doodle in the opening frame, for captures and interaction checks. */
+  holdHero?: boolean;
 };
 
 export type Stage = {
@@ -234,6 +244,116 @@ export async function createStage(opts: StageOptions): Promise<Stage> {
   doodle.cad.add(bed);
   anchors.push({ id: "bed", parent: doodle.cad, at: new Vector3(-50, -46, 0) });
 
+  // --- The opening frame: robot after robot, each printed from its own request. ---------------------
+  // Doodle comes first and last. Each robot rises from the floor like a print while the end of its
+  // request is typed, holds, then sinks away as the words are erased. Scrolling brings Doodle back.
+  const heroCut = new Plane(new Vector3(0, -1, 0), 10);
+  const fleetMaterial = fleetMaterials(heroCut);
+  const entries = opts.fleet?.robots ?? [];
+  type Slot = { word: string; robot: FleetRobot | null; loading: boolean; failed: boolean };
+  const slots: Slot[] = [
+    { word: "draws.", robot: null, loading: false, failed: false },
+    ...entries.map((e) => ({ word: e.word, robot: null, loading: false, failed: false })),
+  ];
+  let cycling = entries.length > 0 && !opts.holdHero && !opts.reducedMotion;
+  const doodleTop = new Box3().setFromObject(doodle.cad).max.y;
+  const HOLD = 2.2, OUT = 0.42, IN = 0.8, FAST_OUT = 0.24, FAST_IN = 0.5; // seconds
+  let opening: OpeningView | null = null;
+  function openingView(): OpeningView {
+    if (opening) return opening;
+    // Doodle assembled, in its own CAD frame, as the camera sees it before any scrolling. Each part is
+    // measured in its holder, which sits at the CAD origin when assembled, wherever the story has it.
+    const { azimuth, elevation } = storyAt(0).camera;
+    doodle.cad.updateMatrixWorld(true);
+    const parts: [BufferGeometry, Matrix4][] = [...doodle.parts.values()].map((part) => [part.mesh.geometry, new Matrix4().copy(part.holder.matrixWorld).invert().multiply(part.mesh.matrixWorld)]);
+    opening = { azimuth, elevation, doodle: silhouette(parts, azimuth, elevation) };
+    return opening;
+  }
+  const hero = { idx: 0, next: 1, phase: "hold" as "hold" | "out" | "in", t0: performance.now(), fast: false, pausedUntil: 0, timer: 0, cut: 10, chars: slots[0].word.length };
+
+  function ensure(i: number) {
+    const slot = slots[i];
+    if (i === 0 || !opts.fleet || slot.robot || slot.loading || slot.failed) return;
+    slot.loading = true;
+    loadRobot(loader, `${opts.fleet.base}${entries[i - 1].slug}.glb`, entries[i - 1], fleetMaterial, openingView())
+      .then((robot) => {
+        slot.robot = robot;
+        scene.add(robot.root);
+        // Compile its surfaces now, so its turn starts without a hitch.
+        robot.root.visible = true;
+        renderer.compile(scene, camera);
+        robot.root.visible = hero.idx === i;
+        invalidate();
+      })
+      .catch((error) => { slot.failed = true; console.warn(`Mango: skipped ${entries[i - 1].slug}.`, error); invalidate(); })
+      .finally(() => { slot.loading = false; });
+  }
+  function showOnly(i: number) {
+    doodle.cad.visible = i === 0;
+    slots.forEach((slot, k) => { if (slot.robot) slot.robot.root.visible = k === i && i !== 0; });
+  }
+  function shownMeshes(): Mesh[] {
+    return hero.idx === 0 ? meshes : slots[hero.idx].robot?.meshes ?? [];
+  }
+  function pauseHero() {
+    if (cycling) hero.pausedUntil = performance.now() + 6000;
+  }
+  const easeInOut = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2);
+
+  /** Advances the opening frame; true while a robot is printing in or out. */
+  function heroTick(now: number): boolean {
+    if (!cycling) return false;
+    const leave = s.p > 0.004; // the story has begun: Doodle's turn
+    const busy = s.dragging || s.userTarget > 0.5 || now < hero.pausedUntil;
+    const t = (now - hero.t0) / 1000;
+    if (hero.phase === "hold") {
+      if (leave) {
+        if (hero.idx !== 0) { hero.phase = "out"; hero.t0 = now; hero.fast = true; }
+      } else if (!busy && t >= HOLD) {
+        // Skip any robot that failed to load; one still on its way wakes the scene when it lands.
+        for (let n = slots.length; slots[hero.next].failed && n > 0; n--) hero.next = (hero.next + 1) % slots.length;
+        if (hero.next === hero.idx) cycling = false; // nothing else to show
+        else {
+          ensure(hero.next);
+          if (hero.next === 0 || slots[hero.next].robot) { hero.phase = "out"; hero.t0 = now; hero.fast = false; }
+        }
+      }
+    } else if (hero.phase === "out") {
+      if (t >= (hero.fast ? FAST_OUT : OUT)) {
+        if (leave) hero.idx = 0;
+        else { hero.idx = hero.next; hero.next = (hero.next + 1) % slots.length; }
+        hero.phase = "in"; hero.t0 = now;
+        showOnly(hero.idx);
+        ensure(hero.next);
+      }
+    } else if (leave && hero.idx !== 0) {
+      // Scrolled mid-print: sink back from where it got to.
+      const f = clamp(t / (hero.fast ? FAST_IN : IN), 0, 1);
+      hero.phase = "out"; hero.fast = true; hero.t0 = now - (1 - f) * FAST_OUT * 1000;
+    } else if (t >= (hero.fast ? FAST_IN : IN)) {
+      hero.phase = "hold"; hero.t0 = now;
+    }
+
+    const f = clamp((now - hero.t0) / 1000 / (hero.phase === "out" ? (hero.fast ? FAST_OUT : OUT) : hero.fast ? FAST_IN : IN), 0, 1);
+    const top = (hero.idx === 0 ? doodleTop : slots[hero.idx].robot?.top ?? 1) + 0.03;
+    const length = slots[hero.idx].word.length;
+    if (hero.phase === "hold") { hero.cut = 10; hero.chars = length; }
+    else if (hero.phase === "out") { hero.cut = lerp(top, -0.01, f * f); hero.chars = Math.round(length * (1 - f)); }
+    else { hero.cut = lerp(-0.01, top, easeInOut(f)); hero.chars = Math.round(length * clamp(f / 0.8, 0, 1)); }
+
+    // While a robot holds, sleep until the next turn. Opening, dragging and a robot still on its way
+    // each wake the scene themselves when they end.
+    window.clearTimeout(hero.timer);
+    if (hero.phase === "hold" && leave) hero.t0 = now; // back at the top, Doodle holds first
+    if (hero.phase === "hold" && !leave) {
+      let wait = -1;
+      if (now < hero.pausedUntil) wait = hero.pausedUntil - now;
+      else if (!s.dragging && s.userTarget <= 0.5) wait = HOLD * 1000 - (now - hero.t0);
+      if (wait > 0) hero.timer = window.setTimeout(invalidate, wait + 5);
+    }
+    return hero.phase !== "hold";
+  }
+
   // --- State. --------------------------------------------------------------------------------------
   const s = {
     p: 0,
@@ -253,13 +373,15 @@ export async function createStage(opts: StageOptions): Promise<Stage> {
     ray.setFromCamera(ndc, camera);
     // Each part's box is enough to tell whether the pointer is on the robot, and far cheaper
     // than testing seventy thousand triangles on every move.
-    for (const m of meshes) {
+    for (const m of shownMeshes()) {
       box.copy(m.geometry.boundingBox!).applyMatrix4(m.matrixWorld);
       if (ray.ray.intersectsBox(box)) return true;
     }
     return false;
   }
   const toggle = () => {
+    // Only Doodle opens; on any other robot a click holds the sequence so it can be looked at.
+    if (hero.idx !== 0) { pauseHero(); invalidate(); return; }
     s.userTarget = s.userTarget > 0.5 ? 0 : 1;
     s.userAt = s.p;
     invalidate();
@@ -279,6 +401,7 @@ export async function createStage(opts: StageOptions): Promise<Stage> {
   canvas.addEventListener("pointerdown", (e) => {
     if (e.pointerType !== "touch" && s.userTarget < 0.5 && !hit(e.clientX, e.clientY)) return;
     const now = performance.now();
+    pauseHero();
     down = { x: e.clientX, y: e.clientY, t: now, id: e.pointerId, type: e.pointerType, last: now, lx: e.clientX, ly: e.clientY };
     if (e.pointerType !== "touch") canvas.setPointerCapture(e.pointerId);
   });
@@ -384,7 +507,9 @@ export async function createStage(opts: StageOptions): Promise<Stage> {
     aimCamera(st.camera, s.explode, st.layout, st.paths);
 
     // Construction lines, then edges, then the solid rising from the ground like a print.
-    sweep.constant = st.solid >= 0.999 ? 10 : lerp(-0.02, 1.0, st.solid);
+    const storyCut = st.solid >= 0.999 ? 10 : lerp(-0.02, 1.0, st.solid);
+    sweep.constant = hero.idx === 0 ? Math.min(storyCut, hero.cut) : storyCut;
+    heroCut.constant = hero.idx === 0 ? 10 : hero.cut;
     doodle.edgeMaterial.opacity = 0.85 * st.edges;
     ink.opacity = 0.7 * st.construction;
     fine.opacity = 0.42 * st.construction;
@@ -414,7 +539,7 @@ export async function createStage(opts: StageOptions): Promise<Stage> {
     contact.setOpacity(0.7 * st.solid ** 2);
     (ground.material as ShadowMaterial).opacity = 0.16 * st.solid ** 2;
     // Shadows follow the robot, not the camera: redraw them only when the robot moves.
-    const key = `${p}|${s.userExplode}`;
+    const key = `${p}|${s.userExplode}|${hero.idx}|${hero.cut.toFixed(4)}`;
     if (key !== posed) { posed = key; s.shadowDirty = true; }
   }
 
@@ -461,6 +586,7 @@ export async function createStage(opts: StageOptions): Promise<Stage> {
     s.userExplode = damp(s.userExplode, s.userTarget, s.userTarget > s.userExplode ? 2.6 : 3.4, dt);
     if (!near(s.userExplode, s.userTarget, 1e-3)) moving = true;
     else s.userExplode = s.userTarget;
+    if (heroTick(performance.now())) moving = true;
     return moving;
   }
 
@@ -481,7 +607,15 @@ export async function createStage(opts: StageOptions): Promise<Stage> {
     const moving = step(dt);
     render();
     opts.onFrame(project(), readout);
-    if (first) { first = false; opts.onFirstFrame(); }
+    opts.onHero?.(slots[hero.idx].word, hero.chars);
+    if (first) {
+      first = false;
+      opts.onFirstFrame();
+      // Doodle holds a little longer on arrival, while the next robot loads.
+      hero.t0 = now + 600;
+      if (cycling) window.setTimeout(() => ensure(1), 0);
+      invalidate();
+    }
 
     // Fewer pixels if frames run long while moving.
     sampled++;
@@ -533,7 +667,9 @@ export async function createStage(opts: StageOptions): Promise<Stage> {
     },
     still(w: number, h: number, p: number) {
       const saved = { ...s };
+      const savedHero = { idx: hero.idx, cut: hero.cut };
       Object.assign(s, { aimX: 0, aimY: 0, lookX: 0, lookY: 0, orbitAz: 0, orbitEl: 0, userExplode: 0, userTarget: 0 });
+      hero.idx = 0; hero.cut = 10; showOnly(0);
       renderer.setPixelRatio(1);
       renderer.setSize(w, h, false);
       frame(w, h);
@@ -544,10 +680,12 @@ export async function createStage(opts: StageOptions): Promise<Stage> {
       const image = canvas.toDataURL("image/webp", 0.9);
       const labels = project().map((l) => ({ id: l.id, x: l.x / w, y: l.y / h }));
       Object.assign(s, saved);
+      hero.idx = savedHero.idx; hero.cut = savedHero.cut; showOnly(hero.idx);
       resize();
       return { image, labels, readout: { ...readout } };
     },
     dispose() {
+      window.clearTimeout(hero.timer);
       observer.disconnect();
       window.removeEventListener("pointermove", onMove);
       document.removeEventListener("visibilitychange", onVisibility);

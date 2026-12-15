@@ -1,6 +1,8 @@
-// Checks the built site in Chrome: layout at each width, the single link, the scroll story in both
-// directions, inspection by pointer, touch and keyboard, every fallback, and the performance
-// budgets. Build, run `npm run preview`, then `npm run verify -- [url] [screenshot dir]`.
+// Checks the built site in Chrome: layout at each width, the single link, the opening frame's robot
+// after robot, the scroll story in both directions, inspection by pointer, touch and keyboard, every
+// fallback, and the performance budgets. Build, run `npm run preview`, then
+// `npm run verify -- [url] [screenshot dir]`. Inspection checks load `?hold`, which keeps Doodle in
+// the opening frame, so each compares Doodle with itself.
 // HEADED=1 measures frame pacing on the real display; headless Chrome paces frames unevenly.
 import { chromium } from "playwright-core";
 import fs from "node:fs";
@@ -134,9 +136,62 @@ for (const [width, height] of [[320, 640], [390, 844], [768, 1024], [1024, 768],
   await context.close();
 }
 
-// --- Performance and inspection at desktop ------------------------------------------------------
+// --- The opening frame: robot after robot, each with its request, then Doodle ---------------------
+const FLEET = JSON.parse(fs.readFileSync(new URL("../src/fleet.json", import.meta.url), "utf8"));
 {
   const { page, context, errors } = await open();
+  await ready(page);
+  const word = () => page.evaluate(() => document.querySelector(".prompt-word").textContent);
+  const first = await word();
+  // Record every change of the typed request, and long tasks while robots load and print.
+  await page.evaluate(() => {
+    window.__words = []; window.__long = [];
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long.push(e.duration); }).observe({ type: "longtask" });
+    const el = document.querySelector(".prompt-word");
+    new MutationObserver(() => { if (window.__words.at(-1) !== el.textContent) window.__words.push(el.textContent); }).observe(el, { childList: true, characterData: true, subtree: true });
+  });
+  await page.waitForTimeout(12000);
+  const watch = await page.evaluate(() => ({ words: window.__words, long: window.__long }));
+  const full = watch.words.filter((w, i) => FLEET.some((f) => f.word === w) && watch.words.indexOf(w) === i);
+  const inOrder = full.every((w, i) => w === FLEET[i].word);
+  const typed = watch.words.some((w) => w.length > 0 && w.length < FLEET[0].word.length && FLEET[0].word.startsWith(w));
+  check(first === "draws." && full.length >= 3 && inOrder && typed, "opening frame: Doodle first, then robot after robot as each request is typed", `${first} → ${full.join(" → ")}`);
+  check(Math.max(0, ...watch.long) < 120, "opening frame: robots load and print without a long task", `${watch.long.length} long tasks, worst ${Math.max(0, ...watch.long).toFixed(0)} ms`);
+  check(await rest(page, 6000), "opening frame: the scene sleeps while a robot holds");
+
+  // A click on a robot other than Doodle holds it there: click as the next request is complete.
+  const showing = await word();
+  await page.waitForFunction(([w0, words]) => { const w = document.querySelector(".prompt-word").textContent; return w !== w0 && words.includes(w); }, [showing, FLEET.map((f) => f.word)], { timeout: 8000 });
+  const held = await word();
+  await page.mouse.click(720, 560);
+  await page.waitForTimeout(4500);
+  check((await word()) === held, "opening frame: a click holds the robot on show", held);
+
+  // Scrolling into the story brings Doodle back; at the top again, Doodle holds before the next.
+  await scrollTo(page, 0.06);
+  await page.waitForTimeout(1400);
+  const away = await word();
+  await scrollTo(page, 0);
+  await page.waitForTimeout(1600);
+  const back = await word();
+  check(away === "draws." && back === "draws." && errors.length === 0, "opening frame: scrolling brings Doodle back, and it holds first on return", `scrolled ${away}, back ${back}${errors.length ? `, ${errors}` : ""}`);
+  if (shots) await page.screenshot({ path: `${shots}/v-opening.png` });
+  await context.close();
+}
+{
+  // Every other robot failing to load leaves Doodle in place, still and with no errors.
+  const { page, context, errors } = await open({}, "", (p) => p.route(/\/fleet\//, (r) => r.abort()));
+  await ready(page);
+  await page.waitForTimeout(4500);
+  const state = await page.evaluate(() => document.querySelector(".prompt-word").textContent);
+  const quiet = await rest(page, 4000);
+  check(state === "draws." && quiet && !errors.some((e) => !/Failed to load resource/.test(e)), "opening frame: robots that fail to load are skipped", `${state}, at rest ${quiet}`);
+  await context.close();
+}
+
+// --- Performance and inspection at desktop ------------------------------------------------------
+{
+  const { page, context, errors } = await open({}, "?hold");
   await ready(page);
   await page.waitForTimeout(1500);
 
@@ -191,7 +246,7 @@ for (const [width, height] of [[320, 640], [390, 844], [768, 1024], [1024, 768],
       window.__inp = {};
       new PerformanceObserver((l) => { for (const e of l.getEntries()) if (e.interactionId) window.__inp[e.interactionId] = Math.max(window.__inp[e.interactionId] ?? 0, e.duration); }).observe({ type: "event", durationThreshold: 16 });
     });
-    await clean.goto(url);
+    await clean.goto(url + "?hold");
     await ready(clean);
     await rest(clean);
     for (let i = 0; i < 2; i++) {
@@ -222,12 +277,15 @@ for (const [width, height] of [[320, 640], [390, 844], [768, 1024], [1024, 768],
     const critical = res.filter((e) => e.startTime < nav.loadEventEnd && !/three|stage|doodle\.glb/.test(e.name));
     return { critical: (nav.transferSize + sum(critical)) / 1024, total: (nav.transferSize + sum(res)) / 1024, files: res.map((e) => `${e.name.split("/").pop().split("?")[0]} ${(size(e) / 1024).toFixed(0)}`) };
   });
+  // The other robots of the opening frame arrive one at a time, just before their turn: count them
+  // all, as for a visitor who watches the whole sequence.
+  const fleetKB = (await Promise.all(FLEET.map(async (f) => (await (await fetch(`${url}fleet/${f.slug}.glb`)).arrayBuffer()).byteLength))).reduce((a, b) => a + b, 0) / 1024;
   check(vitals.lcp < 2500, "LCP", `${vitals.lcp.toFixed(0)} ms`);
   check(vitals.cls < 0.1, "CLS", vitals.cls.toFixed(4));
   check(vitals.inp < 200, "INP, median interaction (clicks, drag and keys)", `${vitals.inp.toFixed(0)} ms (${vitals.slow})`);
   check(fps.median >= 55, "frame rate while scrolling the story", `median ${fps.median.toFixed(0)} fps, p95 frame ${fps.p95.toFixed(1)} ms`);
   check(sizes.critical < 500, "critical transfer", `${sizes.critical.toFixed(0)} KB`);
-  check(sizes.total < 3072, "total transfer", `${sizes.total.toFixed(0)} KB`);
+  check(sizes.total + fleetKB < 3072, "total transfer, every robot of the opening frame included", `${(sizes.total + fleetKB).toFixed(0)} KB, of which ${FLEET.length} robots ${fleetKB.toFixed(0)} KB`);
   console.log("      ", sizes.files.join(", "));
   const idle = await rest(page);
   check(idle, "renders on demand (idle canvas unchanged)");
@@ -237,7 +295,7 @@ for (const [width, height] of [[320, 640], [390, 844], [768, 1024], [1024, 768],
 
 // --- Keyboard --------------------------------------------------------------------------------------
 {
-  const { page, context } = await open();
+  const { page, context } = await open({}, "?hold");
   await ready(page);
   const order = [];
   for (let i = 0; i < 3; i++) {
@@ -338,7 +396,7 @@ await throttled("slow (750 kbps, 300 ms)", { latency: 300, downloadThroughput: (
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
   const page = await context.newPage();
   await page.addInitScript(countDraws);
-  await page.goto(url);
+  await page.goto(url + "?hold");
   await ready(page);
   await rest(page);
   const at = { x: 195, y: 470 };

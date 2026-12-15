@@ -17,7 +17,7 @@
   <meta property="og:image" content="https://mango.keivalya.com/og.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Doodle, a two-wheel drawing robot designed with Mango, beneath the words “from idea to robot.”">
+  <meta property="og:image:alt" content="Doodle, a two-wheel drawing robot designed with Mango, beneath the words “from idea to robot.” and “a robot that draws.”">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" as="image" type="image/webp" href="/stills/wide-robot.webp" imagesrcset="/stills/wide-robot-1600.webp 1600w, /stills/wide-robot.webp 2400w" imagesizes="100vw" media="(min-aspect-ratio: 9/10)" fetchpriority="high">
@@ -50,7 +50,11 @@
   <main>
     <section class="story" aria-labelledby="headline">
       <div class="stage">
-        <h1 id="headline" class="headline">from idea to robot.</h1>
+        <div class="title">
+          <h1 id="headline" class="headline">from idea to robot.</h1>
+          <!-- The request behind the robot on show: each one is a Mango build from that sentence. -->
+          <p class="prompt" aria-hidden="true"><span class="prompt-stem">a robot that</span><span class="prompt-end"><span class="prompt-word">draws.</span><span class="caret"></span></span></p>
+        </div>
 
         <figure class="view">
           <picture>
@@ -58,7 +62,7 @@
             <img class="poster" src="/stills/wide-robot.webp" srcset="/stills/wide-robot-1600.webp 1600w, /stills/wide-robot.webp 2400w" sizes="100vw" width="2400" height="1200" alt="Doodle, a palm-sized two-wheel drawing robot: a mango-yellow printed deck carrying a marker at its centre, two gearmotors, rubber-tread wheels, a battery pack and a controller." fetchpriority="high">
           </picture>
           <div class="stills" aria-hidden="true"></div>
-          <canvas class="scene" tabindex="0" aria-label="Doodle in 3D. Drag to look around. Click, tap or press Enter to open the assembly."></canvas>
+          <canvas class="scene" tabindex="0" aria-label="Robots designed with Mango, in 3D, ending on Doodle. Drag to look around. Click, tap or press Enter to open Doodle's assembly."></canvas>
 
           <!-- Engineering annotations, placed on the model as it moves. -->
           <div class="labels" aria-hidden="true">
@@ -113,7 +117,8 @@
 
       <!-- The sequence above, in words, for screen readers and search. -->
       <ol class="sr-only">
-        <li>Doodle, a palm-sized two-wheel drawing robot designed with Mango.</li>
+        <li>Robots designed with Mango, each from a one-line request: a robot that draws, walks, cleans the floor, writes my name, follows the sun, plays fetch, lights my desk, explores the garden, plays music, balances, sorts my LEGO, carries my tea, waters my plants, picks things up, races and feeds the cat.</li>
+        <li>The one that draws is Doodle, a palm-sized two-wheel drawing robot.</li>
         <li>It starts as a request typed into Mango: “Make a two-wheel drawing robot with a pen at the center.”</li>
         <li>Mango builds parametric CAD: a 100 × 84 mm footprint, a 92 mm track and 40 mm wheels.</li>
         <li>The assembly opens into its parts: printed deck, two encoded gearmotors, wheels, battery pack, controller, trailing glide and marker.</li>

@@ -1,0 +1,62 @@
+[
+  {
+    "slug": "quadruped",
+    "word": "walks."
+  },
+  {
+    "slug": "sweep",
+    "word": "cleans the floor."
+  },
+  {
+    "slug": "scara",
+    "word": "writes my name."
+  },
+  {
+    "slug": "suntracker",
+    "word": "follows the sun."
+  },
+  {
+    "slug": "fetch",
+    "word": "plays fetch."
+  },
+  {
+    "slug": "lamp",
+    "word": "lights my desk."
+  },
+  {
+    "slug": "rover",
+    "word": "explores the garden."
+  },
+  {
+    "slug": "musician",
+    "word": "plays music."
+  },
+  {
+    "slug": "balancer",
+    "word": "balances."
+  },
+  {
+    "slug": "sorter",
+    "word": "sorts my LEGO."
+  },
+  {
+    "slug": "butler",
+    "word": "carries my tea."
+  },
+  {
+    "slug": "gardener",
+    "word": "waters my plants."
+  },
+  {
+    "slug": "arm",
+    "word": "picks things up."
+  },
+  {
+    "slug": "racer",
+    "word": "races."
+  },
+  {
+    "slug": "feeder",
+    "word": "feeds the cat."
+  }
+]

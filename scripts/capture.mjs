@@ -36,9 +36,9 @@ const small = await page.evaluate(() => window.__mango.stage.still(1600, 800, 0)
 await save("wide-robot-1600.webp", small.image);
 await writeFile(new URL("stills.json", out), JSON.stringify(data));
 
-// Social preview: the opening frame at 1200 × 630.
+// Social preview: the opening frame at 1200 × 630, held on Doodle.
 const og = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 });
-await og.goto(url);
+await og.goto(`${url}?hold`);
 await og.waitForFunction(() => document.documentElement.classList.contains("live"), null, { timeout: 60000 });
 await og.waitForTimeout(1500);
 const jpg = await og.screenshot({ type: "jpeg", quality: 86 });

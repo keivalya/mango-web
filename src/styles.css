@@ -131,26 +131,59 @@ body { margin: 0; overflow-x: hidden; }
   top: 0;
   height: 100svh;
   overflow: hidden;
+  --hl-top: clamp(104px, 17svh, 188px);
+  --hl-size: clamp(48px, min(7.2vw, 11.5svh), 104px);
+  --hl-leading: 0.98;
+}
+
+/* The headline and, under it, the request behind the robot on show. They move and fade as one. */
+.title {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  right: 0;
+  top: var(--hl-top);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(10px, 1.9svh, 20px);
+  transform: translateY(calc(var(--headline-y, 0) * 1px));
+  opacity: calc(var(--headline, 1) * (1 - 0.88 * var(--opened, 0)));
+  pointer-events: none;
 }
 
 .headline {
-  position: absolute;
-  z-index: 3;
-  left: 50%;
-  top: clamp(104px, 17svh, 188px);
   width: max-content;
   max-width: calc(100vw - 2 * var(--edge));
   margin: 0;
-  transform: translate(-50%, calc(var(--headline-y, 0) * 1px));
-  opacity: calc(var(--headline, 1) * (1 - 0.88 * var(--opened, 0)));
-  font-size: clamp(48px, min(7.2vw, 11.5svh), 104px);
+  font-size: var(--hl-size);
   font-weight: 520;
-  line-height: 0.98;
+  line-height: var(--hl-leading);
   letter-spacing: -0.045em;
   text-align: center;
   text-wrap: balance;
   font-feature-settings: "kern" 1, "ss01" 0;
+  pointer-events: auto;
 }
+
+/* The fixed words end at the centre line and the typed ending starts there, so nothing shifts
+   while it is typed. */
+.prompt {
+  align-self: stretch;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 0.3em;
+  margin: 0;
+  font-size: clamp(17px, min(1.85vw, 3svh), 26px);
+  font-weight: 420;
+  line-height: 1.3;
+  letter-spacing: -0.018em;
+  white-space: nowrap;
+  color: var(--graphite-2);
+}
+.prompt-stem { text-align: right; }
+.prompt-word { color: var(--graphite); }
+.prompt .caret { background: var(--mango-deep); margin-left: 2px; }
 
 .view {
   position: absolute;
@@ -343,11 +376,12 @@ body { margin: 0; overflow-x: hidden; }
   .brand { font-size: 17px; }
   .brand svg { width: 22px; height: 22px; }
   .github { height: 36px; padding: 0 13px 0 11px; font-size: 13.5px; gap: 8px; }
-  .headline {
-    top: clamp(96px, 15svh, 150px);
-    font-size: clamp(42px, 12.4vw, 76px);
-    line-height: 1;
+  .stage {
+    --hl-top: clamp(84px, 12svh, 124px);
+    --hl-size: clamp(42px, 12.4vw, 76px);
+    --hl-leading: 1;
   }
+  .prompt { font-size: clamp(15px, 4.4vw, 19px); }
   .request { top: 42%; padding: 18px 12px 12px 20px; min-height: 0; }
   .request-field { font-size: 16px; }
   .readout { left: var(--edge); right: var(--edge); width: auto; bottom: calc(22px + env(safe-area-inset-bottom)); }

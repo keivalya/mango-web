@@ -3,6 +3,8 @@
 
 import { MOMENTS, overlaysAt, type MomentName } from "./story";
 import type { Label, Readout, Stage } from "./scene/stage";
+import type { FleetEntry } from "./scene/fleet";
+import fleet from "./fleet.json";
 
 const root = document.documentElement;
 root.classList.add("js");
@@ -15,6 +17,7 @@ const requestText = document.querySelector<HTMLElement>(".request-text")!;
 const fullRequest = requestText.dataset.text ?? "";
 const corner = document.querySelector<HTMLElement>(".readout-corner")!;
 const timeText = document.querySelector<HTMLElement>(".readout-time .time")!;
+const promptWord = document.querySelector<HTMLElement>(".prompt-word")!;
 
 const params = new URLSearchParams(location.search);
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -155,6 +158,12 @@ async function startLive() {
         placeLabels(list);
         setReadout(readout);
       },
+      fleet: { base: `${base}fleet/`, robots: fleet as FleetEntry[] },
+      onHero: (word, chars) => {
+        const text = word.slice(0, chars);
+        if (promptWord.textContent !== text) promptWord.textContent = text;
+      },
+      holdHero: params.has("capture") || params.has("hold"),
     });
     live.setProgress(progress);
     if (params.has("capture")) Object.assign(window, { __mango: { stage: live, MOMENTS } });
