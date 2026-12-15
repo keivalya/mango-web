@@ -4,15 +4,25 @@
 
 import { Color, MeshPhysicalMaterial, type Material, type WebGLProgramParametersWithUniforms } from "three";
 
-const NOISE = /* glsl */ `
-varying vec3 vCad;
+/** The noise every surface detail is drawn from, shared with the vapour so both agree on where a
+ *  surface dissolves first. */
+export const NOISE_GLSL = /* glsl */ `
 float mg_hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float mg_noise(vec3 x) {
   vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(mg_hash(i), mg_hash(i + vec3(1,0,0)), f.x), mix(mg_hash(i + vec3(0,1,0)), mg_hash(i + vec3(1,1,0)), f.x), f.y),
              mix(mix(mg_hash(i + vec3(0,0,1)), mg_hash(i + vec3(1,0,1)), f.x), mix(mg_hash(i + vec3(0,1,1)), mg_hash(i + vec3(1,1,1)), f.x), f.y), f.z);
 }
+// When a point of a surface (CAD mm) goes to vapour, 0 first to 1 last, at a grain of 1 / scale mm.
+float mg_vapour(vec3 cad, float scale) {
+  return smoothstep(0.18, 0.82, 0.72 * mg_noise(cad * scale) + 0.28 * mg_noise(cad * scale * 3.7 + 11.0));
+}
 `;
+const NOISE = `varying vec3 vCad;\n${NOISE_GLSL}`;
+
+/** How far the robot on show has gone to vapour (0 whole, 1 gone), and the grain of the noise. Only
+ *  one robot is ever part-dissolved at a time, so every surface shares these. */
+export const DISSOLVE = { amount: { value: 0 }, scale: { value: 0.12 } };
 
 type Detail = {
   /** GLSL that may change diffuseColor.rgb, roughnessFactor and the float mgBump (height, mm). */
@@ -23,11 +33,31 @@ type Detail = {
 /** Hooks a MeshPhysicalMaterial so its fragment shader can read the CAD-space position. */
 export function detailed(material: MeshPhysicalMaterial, detail: Detail, key: string): MeshPhysicalMaterial {
   material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
+    shader.uniforms.mgDissolve = DISSOLVE.amount;
+    shader.uniforms.mgDissolveScale = DISSOLVE.scale;
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vCad;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvCad = position;");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\n${NOISE}`)
+      .replace("#include <common>", `#include <common>\n${NOISE}\nuniform float mgDissolve;\nuniform float mgDissolveScale;`)
+      .replace(
+        "#include <clipping_planes_fragment>",
+        `#include <clipping_planes_fragment>
+        float mgEdge = 0.0;
+        if (mgDissolve > 0.0) {
+          // Gone to vapour where the noise is below the amount; a warm rim where it is just going.
+          float mgV = mg_vapour(vCad, mgDissolveScale) - mgDissolve * 1.04 + 0.02;
+          if (mgV < 0.0) discard;
+          mgEdge = 1.0 - smoothstep(0.0, 0.07, mgV);
+          // The inside of a part, seen through the holes, glows faintly instead of going black.
+          if (!gl_FrontFacing) mgEdge = max(mgEdge, 0.22 * smoothstep(0.0, 0.25, mgDissolve));
+        }`,
+      )
+      .replace(
+        "#include <emissivemap_fragment>",
+        `#include <emissivemap_fragment>
+        totalEmissiveRadiance += vec3(1.0, 0.62, 0.16) * mgEdge * 1.6;`,
+      )
       .replace(
         "#include <roughnessmap_fragment>",
         `#include <roughnessmap_fragment>
@@ -123,7 +153,7 @@ export function doodleMaterials(): DoodleMaterials {
     "controller",
   );
 
-  const skid = new MeshPhysicalMaterial({ color: new Color("#f3f1ea"), roughness: 0.28, clearcoat: 0.3, clearcoatRoughness: 0.3 });
+  const skid = detailed(new MeshPhysicalMaterial({ color: new Color("#f3f1ea"), roughness: 0.28, clearcoat: 0.3, clearcoatRoughness: 0.3 }), { surface: "" }, "skid");
 
   // Marker: graphite barrel, black felt tip below 6 mm.
   const marker = detailed(
@@ -138,7 +168,7 @@ export function doodleMaterials(): DoodleMaterials {
     "marker",
   );
 
-  const tie = new MeshPhysicalMaterial({ color: new Color("#1d1d1b"), roughness: 0.48, clearcoat: 0.2 });
+  const tie = detailed(new MeshPhysicalMaterial({ color: new Color("#1d1d1b"), roughness: 0.48, clearcoat: 0.2 }), { surface: "" }, "tie");
 
   const all = [deck, motor, wheel, battery, controller, skid, marker, tie];
   return { deck, left_motor: motor, right_motor: motor, left_wheel: wheel, right_wheel: wheel, battery, controller, skid, marker, tie, all };

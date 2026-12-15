@@ -156,25 +156,35 @@ const FLEET = JSON.parse(fs.readFileSync(new URL("../src/fleet.json", import.met
   const inOrder = full.every((w, i) => w === FLEET[i].word);
   const typed = watch.words.some((w) => w.length > 0 && w.length < FLEET[0].word.length && FLEET[0].word.startsWith(w));
   check(first === "draws." && full.length >= 3 && inOrder && typed, "opening frame: Doodle first, then robot after robot as each request is typed", `${first} → ${full.join(" → ")}`);
-  check(Math.max(0, ...watch.long) < 120, "opening frame: robots load and print without a long task", `${watch.long.length} long tasks, worst ${Math.max(0, ...watch.long).toFixed(0)} ms`);
-  check(await rest(page, 6000), "opening frame: the scene sleeps while a robot holds");
+  check(Math.max(0, ...watch.long) < 120, "opening frame: robots load, work and change without a long task", `${watch.long.length} long tasks, worst ${Math.max(0, ...watch.long).toFixed(0)} ms`);
+  check(!(await rest(page, 2500)), "opening frame: the robot on show keeps working");
 
-  // A click on a robot other than Doodle holds it there: click as the next request is complete.
+  // A click on a robot other than Doodle opens it into its parts and holds it there; a second click
+  // closes it and the robots carry on. Click as the next request is complete.
   const showing = await word();
-  await page.waitForFunction(([w0, words]) => { const w = document.querySelector(".prompt-word").textContent; return w !== w0 && words.includes(w); }, [showing, FLEET.map((f) => f.word)], { timeout: 8000 });
+  await page.waitForFunction(([w0, words]) => { const w = document.querySelector(".prompt-word").textContent; return w !== w0 && words.includes(w) && w !== "draws."; }, [showing, FLEET.map((f) => f.word)], { timeout: 8000 });
   const held = await word();
-  await page.mouse.click(720, 560);
+  const shut = await canvasHash(page);
+  await page.mouse.click(720, 600);
+  await page.waitForTimeout(1500);
+  const opened = await canvasHash(page);
+  await page.waitForTimeout(3000);
+  const stayed = (await word()) === held;
+  await page.mouse.click(720, 600);
   await page.waitForTimeout(4500);
-  check((await word()) === held, "opening frame: a click holds the robot on show", held);
+  const moved = (await word()) !== held;
+  check(stayed && moved && !(await same(page, shut, opened)), "opening frame: a click opens the robot on show and holds it; another closes it", `${held} held ${stayed}, then on ${moved}`);
 
   // Scrolling into the story brings Doodle back; at the top again, Doodle holds before the next.
   await scrollTo(page, 0.06);
   await page.waitForTimeout(1400);
   const away = await word();
   await scrollTo(page, 0);
-  await page.waitForTimeout(1600);
+  await page.waitForTimeout(1000);
   const back = await word();
   check(away === "draws." && back === "draws." && errors.length === 0, "opening frame: scrolling brings Doodle back, and it holds first on return", `scrolled ${away}, back ${back}${errors.length ? `, ${errors}` : ""}`);
+  await scrollTo(page, 0.3);
+  check(await rest(page, 6000), "opening frame: once the story begins, the scene sleeps");
   if (shots) await page.screenshot({ path: `${shots}/v-opening.png` });
   await context.close();
 }

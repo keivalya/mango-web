@@ -16,6 +16,10 @@ import {
 import { HorizontalBlurShader } from "three/examples/jsm/shaders/HorizontalBlurShader.js";
 import { VerticalBlurShader } from "three/examples/jsm/shaders/VerticalBlurShader.js";
 
+/** The layer for what is drawn but casts no contact shadow: the vapour, cartoon lines, light on the
+ *  floor, a terrain. The shadow's own camera sees only the default layer. */
+export const OVERLAY = 1;
+
 export class ContactShadow {
   readonly group = new Group();
   private readonly target: WebGLRenderTarget;
