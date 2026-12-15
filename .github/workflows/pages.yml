@@ -1,5 +1,5 @@
 # Builds the website and publishes it to GitHub Pages on every push to main, once a day (so the
-# GitHub star count in the header stays current), or by hand.
+# GitHub star count written into the header stays close; the page updates it once loaded), or by hand.
 # Needs Pages set to "GitHub Actions" in the repository settings.
 name: Website
 

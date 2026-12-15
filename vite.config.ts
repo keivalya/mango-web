@@ -1,21 +1,18 @@
 import { defineConfig, type Plugin } from "vite";
+import { STARS_API, starsMarkup } from "./src/stars";
 
-const REPO = "keivalya/mango";
-
-/** Mango's GitHub star count, written into the header at build time, so the page makes no request
- *  for it and nothing shifts as it loads. The site rebuilds daily to keep the count current.
+/** Mango's GitHub star count, written into the header at build time, so it shows without
+ *  JavaScript and nothing shifts as the page loads; the page brings it up to date once loaded.
  *  Without the network the link simply reads "GitHub". */
 function githubStars(): Plugin {
   let count: number | null = null;
-  const short = (n: number) =>
-    n < 1000 ? String(n) : n < 10000 ? `${Math.floor(n / 100) / 10}k+` : `${Math.floor(n / 1000)}k+`;
   return {
     name: "github-stars",
     async buildStart() {
       try {
         const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env;
         const token = env?.GITHUB_TOKEN;
-        const res = await fetch(`https://api.github.com/repos/${REPO}`, {
+        const res = await fetch(STARS_API, {
           headers: {
             Accept: "application/vnd.github+json",
             "User-Agent": "mango-web-build",
@@ -31,11 +28,7 @@ function githubStars(): Plugin {
       }
     },
     transformIndexHtml(html) {
-      const s = count === 1 ? "" : "s";
-      const text = count === null
-        ? `<span class="stars-only">GitHub</span>`
-        : `<b>${short(count)}</b> <span class="stars-word">GitHub</span> star${s}`;
-      const label = count === null ? "Mango on GitHub" : `Mango on GitHub, ${count} star${s}`;
+      const { html: text, label } = starsMarkup(count);
       return html.replace("<!--stars-->", text).replace("%STARS_LABEL%", label);
     },
   };

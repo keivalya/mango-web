@@ -62,7 +62,9 @@ directions, and there is no scroll-jacking.
 - `index.html` holds the whole page. The headline, the header links (Download, which points at the
   install guide until there is a desktop app, and the repository with its star count) and the first
   frame work without JavaScript. The star count is written in at build time by a plugin in
-  `vite.config.ts`; without the network the link reads "GitHub". A screen-reader list describes every moment with its real figures.
+  `vite.config.ts`; without the network the link reads "GitHub". Once the page has loaded,
+  `src/main.ts` asks GitHub for the current count and updates the link, so new stars show without a
+  rebuild (`src/stars.ts` formats it for both). A screen-reader list describes every moment with its real figures.
 - `src/main.ts` decides between the live scene and the still sequence. Stills are used for reduced
   motion, Save-Data, low-power devices, no WebGL, `?static`, and a model that fails to load. It
   also places the overlays and the leader-line labels.
@@ -132,7 +134,7 @@ unevenly, and a busy machine inflates INP. Set `HEADED=1` to measure on a real d
 ## Deploying
 
 `.github/workflows/pages.yml` builds and deploys on every push to `main`, once a day (so the star
-count stays current), or by hand. The repository's Pages source must be "GitHub Actions".
+count written into the page, which visitors without JavaScript see, stays close), or by hand. The repository's Pages source must be "GitHub Actions".
 
 The site is served from the root of the custom domain `mango.keivalya.com`, which is set in the
 repository's Pages settings, with a DNS `CNAME` record from `mango` to `keivalya.github.io`. Keep

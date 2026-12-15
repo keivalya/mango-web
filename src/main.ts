@@ -4,6 +4,7 @@
 import { MOMENTS, overlaysAt, type MomentName } from "./story";
 import type { Label, Readout, Stage } from "./scene/stage";
 import type { FleetEntry } from "./scene/fleet";
+import { STARS_API, starsMarkup } from "./stars";
 import fleet from "./fleet.json";
 
 const root = document.documentElement;
@@ -29,6 +30,31 @@ for (const link of document.querySelectorAll<HTMLElement>(".download, .github"))
     link.classList.add("squeeze");
   });
 }
+
+// The build wrote the star count it saw; ask GitHub for today's once the page has loaded and is
+// idle, so the request never competes with the first frame. If it fails (offline, or GitHub's
+// limit of 60 requests an hour from one address), the count stays as built.
+async function refreshStars() {
+  const link = document.querySelector<HTMLElement>(".github");
+  const holder = link?.querySelector<HTMLElement>(".stars");
+  if (!link || !holder) return;
+  try {
+    const res = await fetch(STARS_API);
+    if (!res.ok) return;
+    const stars = (await res.json()).stargazers_count;
+    if (typeof stars !== "number") return;
+    const { html, label } = starsMarkup(stars);
+    if (holder.innerHTML !== html) holder.innerHTML = html;
+    link.setAttribute("aria-label", label);
+  } catch {
+    // Keep the built count.
+  }
+}
+const whenIdle = () =>
+  typeof requestIdleCallback === "function" ? requestIdleCallback(() => void refreshStars(), { timeout: 4000 }) : setTimeout(refreshStars, 200);
+if (document.readyState === "complete") whenIdle();
+else addEventListener("load", whenIdle, { once: true });
+
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const nav = navigator as Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number };
 const lowPower = (nav.hardwareConcurrency ?? 8) <= 2 || (nav.deviceMemory ?? 8) <= 2;
