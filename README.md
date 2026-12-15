@@ -1,18 +1,18 @@
 # Mango website
 
-The one-page site at https://www.keivalya.com/mango/. Vite, TypeScript and Three.js, kept apart
-from the Python app.
+The one-page site for [Mango](https://github.com/keivalya/mango), at https://www.keivalya.com/mango-web/.
+Vite, TypeScript and Three.js.
 
 ```sh
 npm ci
-npm run dev        # http://localhost:5173/mango/
+npm run dev        # http://localhost:5173/mango-web/
 npm run build      # type-check, then write dist/
-npm run preview    # serve dist/ at http://localhost:4173/mango/
+npm run preview    # serve dist/ at http://localhost:4173/mango-web/
 ```
 
 ## The story
 
-One scroll tells how Mango turns a sentence into Doodle, the drawing robot in
+One scroll tells how Mango turns a sentence into Doodle, the drawing robot in Mango's
 `examples/doodle/`. Everything on screen comes from that project:
 
 1. the finished robot;
@@ -53,8 +53,9 @@ directions, and there is no scroll-jacking.
 ## Regenerating assets
 
 - **Model.** `npm run model` re-exports Doodle from its build123d source into `public/doodle.glb`.
-  The export includes the true CAD feature edges for the wireframe. It needs the repository's
-  `.venv` with build123d. The site build does not.
+  The export includes the true CAD feature edges for the wireframe. It reads Doodle from a Mango
+  checkout and uses that checkout's `.venv` with build123d: `../mango` by default, or set
+  `MANGO=/path/to/mango`. The site build does not need it.
 - **Stills and social image.** The posters, the fallback stills and `og.jpg` are rendered from the
   live scene with the poster camera, so the first frame and the live scene match. After changing
   the scene, run `npm run dev` and then `npm run capture`. It uses the installed Chrome through
@@ -62,7 +63,7 @@ directions, and there is no scroll-jacking.
 
 ## Checks
 
-`npm run verify -- http://localhost:4173/mango/` runs against `npm run preview`. It checks:
+`npm run verify -- http://localhost:4173/mango-web/` runs against `npm run preview`. It checks:
 
 - the first frame, the single link, every story moment and scrolling back, at 320, 390, 768, 1024,
   1440 and 1920px;
@@ -77,5 +78,5 @@ unevenly, and a busy machine inflates INP. Set `HEADED=1` to measure on a real d
 
 ## Deploying
 
-`.github/workflows/pages.yml` builds and deploys on pushes to `main` that touch `site/`. The
+`.github/workflows/pages.yml` builds and deploys on every push to `main`, or by hand. The
 repository's Pages source must be "GitHub Actions".

@@ -5,7 +5,9 @@ part's triangles with normals taken from the CAD surfaces, so curved faces shade
 edges stay crisp. Small edge rounds are added for rendering only where the solid allows it; the
 overall dimensions are unchanged.
 
-    ../.venv/bin/python -I scripts/export_doodle.py ../examples/doodle build/doodle.json
+    ../mango/.venv/bin/python -I scripts/export_doodle.py ../mango/examples/doodle build/doodle.json
+
+where ../mango is a checkout of https://github.com/keivalya/mango with its .venv.
 """
 
 import importlib.util

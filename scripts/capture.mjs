@@ -4,7 +4,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
 
-const url = process.argv[2] ?? "http://localhost:5173/mango/";
+const url = process.argv[2] ?? "http://localhost:5173/mango-web/";
 const out = new URL("../public/stills/", import.meta.url);
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=metal", "--ignore-gpu-blocklist", "--enable-gpu"] });

@@ -1,8 +1,8 @@
 import { defineConfig } from "vite";
 
-// Served from https://www.keivalya.com/mango/, so every asset path starts with /mango/.
+// Served from https://www.keivalya.com/mango-web/, so every asset path starts with /mango-web/.
 export default defineConfig({
-  base: "/mango/",
+  base: "/mango-web/",
   build: {
     target: "es2022",
     assetsInlineLimit: 0,

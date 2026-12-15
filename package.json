@@ -1,5 +1,5 @@
 {
-  "name": "mango-site",
+  "name": "mango-web",
   "private": true,
   "version": "1.0.0",
   "type": "module",
@@ -9,7 +9,7 @@
     "preview": "vite preview --port 4173 --strictPort",
     "capture": "node scripts/capture.mjs",
     "verify": "node scripts/verify.mjs",
-    "model": "../.venv/bin/python -I scripts/export_doodle.py ../examples/doodle build/doodle.json && node scripts/pack_doodle.mjs build/doodle.json public/doodle.glb"
+    "model": "M=\"${MANGO:-../mango}\"; \"$M/.venv/bin/python\" -I scripts/export_doodle.py \"$M/examples/doodle\" build/doodle.json && node scripts/pack_doodle.mjs build/doodle.json public/doodle.glb"
   },
   "dependencies": {
     "three": "0.170.0"
