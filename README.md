@@ -14,16 +14,23 @@ npm run preview    # serve dist/ at http://localhost:4173/
 
 Mango is not one robot, so the first frame is not one robot. Under the headline, the end of a
 request is typed ("a robot that walks.") while the robot built from it does that job on the spot:
-Doodle first, then fifteen other Mango builds, each from its own one-line request. Then it goes to
-vapour, the cloud drifts and turns, and it settles into the next robot as the words are erased and
-the next request typed. The cloud's points leave each surface exactly where the dissolve reaches
-it, from the same noise.
+Doodle first, then fifteen other Mango builds, each from its own one-line request. Each stays for
+3 to 3.5 seconds, as long as its job takes to read (`STAY` in `acts.ts`). Then it goes up in a slow,
+light whirlwind, fine streaks in the robot's own colours, that spirals down into the next robot as the
+words are erased and the next request typed. The points leave each surface exactly where the
+dissolve reaches it, from the same noise, and the dissolving edge glows in that surface's colour.
+Both robots keep working through the change, and the points follow the parts they leave and land
+on, so one job flows into the next without a pause.
 
 Each robot works in its own place. Joints follow the robot's own kinematic replay from Mango where
 that replay shows the job (the quadruped's gait, the arm's pick and place, the sorter's chute and
 gate, the mallets' strikes); robots whose replay drives across the floor keep their wheels turning
 while the world moves instead (the rover over terrain sliding beneath it, air streaming past the
-racer, Doodle's line trailing away behind it). The desk lamp and the sun tracker turn to the cursor.
+racer, Doodle's line trailing away behind it). The desk lamp is a small character, in the
+manner of expressive robot lamps: it wakes as it forms and its light flickers on, looks about,
+notices you with a nod, leans in to peer and bounces away. With a mouse it watches the cursor in
+glances, head first, leans in when the cursor comes close, flinches from a sudden flick and nods
+when the cursor rests. The sun tracker turns its panel to the cursor.
 Props such as ink, bricks, kibble, water and steam are drawn in each robot's own frame.
 
 Every robot is scaled to take Doodle's place in the frame, no taller on screen than Doodle, so the
@@ -52,8 +59,10 @@ directions, and there is no scroll-jacking.
 
 ## What lives where
 
-- `index.html` holds the whole page. The headline, the GitHub link and the first frame work
-  without JavaScript. A screen-reader list describes every moment with its real figures.
+- `index.html` holds the whole page. The headline, the header links (Download, which points at the
+  install guide until there is a desktop app, and the repository with its star count) and the first
+  frame work without JavaScript. The star count is written in at build time by a plugin in
+  `vite.config.ts`; without the network the link reads "GitHub". A screen-reader list describes every moment with its real figures.
 - `src/main.ts` decides between the live scene and the still sequence. Stills are used for reduced
   motion, Save-Data, low-power devices, no WebGL, `?static`, and a model that fails to load. It
   also places the overlays and the leader-line labels.
@@ -69,7 +78,7 @@ directions, and there is no scroll-jacking.
     sees it, scales it to Doodle's place and rigs it: one bone per part, posed from its joint
     chain, with an exploded position for each part;
   - `acts.ts` is what each of those robots does while it is on show;
-  - `vapour.ts` is the cloud between two robots, and `strokes.ts` the cartoon lines (air, sound,
+  - `vapour.ts` is the whirlwind between two robots, and `strokes.ts` the cartoon lines (air, sound,
     steam, ink) drawn at a constant width on screen;
   - `opening.ts` runs the opening frame: the order, the changes, the typed request and the
     exploded view;
@@ -104,7 +113,7 @@ directions, and there is no scroll-jacking.
 
 `npm run verify -- http://localhost:4173/` runs against `npm run preview`. It checks:
 
-- the first frame, the single link, every story moment and scrolling back, at 320, 390, 768, 1024,
+- the first frame, the two header links, every story moment and scrolling back, at 320, 390, 768, 1024,
   1440 and 1920px;
 - the opening frame: Doodle first, then each robot in order as its request is typed, no long tasks
   while robots load, work and change, a robot that keeps working while on show, a click that opens
@@ -122,8 +131,8 @@ unevenly, and a busy machine inflates INP. Set `HEADED=1` to measure on a real d
 
 ## Deploying
 
-`.github/workflows/pages.yml` builds and deploys on every push to `main`, or by hand. The
-repository's Pages source must be "GitHub Actions".
+`.github/workflows/pages.yml` builds and deploys on every push to `main`, once a day (so the star
+count stays current), or by hand. The repository's Pages source must be "GitHub Actions".
 
 The site is served from the root of the custom domain `mango.keivalya.com`, which is set in the
 repository's Pages settings, with a DNS `CNAME` record from `mango` to `keivalya.github.io`. Keep

@@ -20,6 +20,15 @@ const timeText = document.querySelector<HTMLElement>(".readout-time .time")!;
 const promptWord = document.querySelector<HTMLElement>(".prompt-word")!;
 
 const params = new URLSearchParams(location.search);
+
+// The header links give a little under the finger, and the star bursts with juice.
+for (const link of document.querySelectorAll<HTMLElement>(".download, .github")) {
+  link.addEventListener("pointerdown", () => {
+    link.classList.remove("squeeze");
+    void link.offsetWidth; // restart the animation on every press
+    link.classList.add("squeeze");
+  });
+}
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const nav = navigator as Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number };
 const lowPower = (nav.hardwareConcurrency ?? 8) <= 2 || (nav.deviceMemory ?? 8) <= 2;

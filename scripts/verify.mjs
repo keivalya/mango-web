@@ -104,16 +104,19 @@ for (const [width, height] of [[320, 640], [390, 844], [768, 1024], [1024, 768],
     const h1 = document.querySelector("h1");
     return {
       overflowX: document.documentElement.scrollWidth > innerWidth,
-      clipped: ["header .brand", "header .github", "h1"].filter((s) => { const r = box(s); return r.left < 0 || r.right > innerWidth; }),
+      clipped: ["header .brand", "header .download", "header .github", "h1"].filter((s) => { const r = box(s); return r.left < 0 || r.right > innerWidth; }),
       links: [...document.querySelectorAll("a[href^='http']")].map((a) => a.href),
       text: h1.textContent.trim(),
       size: parseFloat(getComputedStyle(h1).fontSize),
       button: box(".github").height,
+      stars: document.querySelector(".github").textContent.replace(/\s+/g, " ").trim(),
+      label: document.querySelector(".github").getAttribute("aria-label"),
     };
   });
   check(live && !first.overflowX && !first.clipped.length && first.text === "from idea to robot." && first.size >= 42 && first.size <= 104 && errors.length === 0,
     `${width}×${height} first frame`, `h1 ${first.size}px, button ${first.button}px${first.clipped.length ? `, clipped ${first.clipped}` : ""}${errors.length ? `, ${errors}` : ""}`);
-  check(first.links.length === 1 && first.links[0] === "https://github.com/keivalya/mango", `${width} single outbound link`, first.links.join(", "));
+  check(first.links.join(" ") === "https://github.com/keivalya/mango#install https://github.com/keivalya/mango" && /^(\d+(\.\d)?k?\+? (GitHub )?stars?|GitHub)$/.test(first.stars) && /^Mango on GitHub/.test(first.label),
+    `${width} two outbound links: download, and the repository with its stars`, `${first.links.join(", ")}; "${first.stars}" (${first.label})`);
   if (shots) await page.screenshot({ path: `${shots}/v-${width}-robot.png` });
   const seen = {};
   for (const [name, p] of Object.entries(MOMENTS).slice(1)) {
@@ -308,20 +311,20 @@ const FLEET = JSON.parse(fs.readFileSync(new URL("../src/fleet.json", import.met
   const { page, context } = await open({}, "?hold");
   await ready(page);
   const order = [];
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 4; i++) {
     await page.keyboard.press("Tab");
     order.push(await page.evaluate(() => {
       const el = document.activeElement, s = getComputedStyle(el);
       const ring = s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0 || s.boxShadow !== "none";
       return `${el.tagName.toLowerCase()}${el.className ? "." + el.className.split(" ")[0] : ""}${ring ? "" : " (no ring)"}`;
     }));
-    if (i === 1 && shots) await page.screenshot({ path: `${shots}/v-focus.png`, clip: { x: 1100, y: 0, width: 340, height: 90 } });
+    if (i === 2 && shots) await page.screenshot({ path: `${shots}/v-focus.png`, clip: { x: 1100, y: 0, width: 340, height: 90 } });
   }
   const before = await canvasHash(page);
   await page.keyboard.press("Enter");
   await page.waitForTimeout(1600);
   const after = await canvasHash(page);
-  check(order.join(" → ") === "a.brand → a.github → canvas.scene" && !(await same(page, after, before)), "keyboard order, focus rings, Enter opens the assembly", order.join(" → "));
+  check(order.join(" → ") === "a.brand → a.download → a.github → canvas.scene" && !(await same(page, after, before)), "keyboard order, focus rings, Enter opens the assembly", order.join(" → "));
   await context.close();
 }
 
@@ -368,8 +371,9 @@ async function stillStory(page, label) {
     poster: document.querySelector(".poster").naturalWidth,
     height: document.querySelector(".story").offsetHeight / innerHeight,
     link: document.querySelector(".github").href,
+    download: document.querySelector(".download").href,
   }));
-  check(state.h1 === "from idea to robot." && state.poster > 0 && Math.abs(state.height - 1) < 0.01, "without JavaScript: one complete frame", JSON.stringify(state));
+  check(state.h1 === "from idea to robot." && state.poster > 0 && Math.abs(state.height - 1) < 0.01 && state.link === "https://github.com/keivalya/mango" && state.download.endsWith("#install"), "without JavaScript: one complete frame", JSON.stringify(state));
   if (shots) await page.screenshot({ path: `${shots}/v-nojs.png` });
   await context.close();
 }

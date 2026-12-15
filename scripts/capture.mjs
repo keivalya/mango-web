@@ -40,6 +40,8 @@ await writeFile(new URL("stills.json", out), JSON.stringify(data));
 const og = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 });
 await og.goto(`${url}?hold`);
 await og.waitForFunction(() => document.documentElement.classList.contains("live"), null, { timeout: 60000 });
+// The header links stay out of the card: a star count in a still image would only go stale.
+await og.addStyleTag({ content: ".links { visibility: hidden; }" });
 await og.waitForTimeout(1500);
 const jpg = await og.screenshot({ type: "jpeg", quality: 86 });
 await writeFile(new URL("../og.jpg", out), jpg);

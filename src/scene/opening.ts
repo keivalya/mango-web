@@ -1,18 +1,20 @@
 // The opening frame: robot after robot, each from its own one-line request. Doodle comes first and
-// last. Each robot does its job on the spot for a moment, then goes to vapour and settles into the
-// next while the request is erased and the next one typed. A click opens the robot on show into its
-// parts. Scrolling into the story brings Doodle back.
+// last. Each robot does its job on the spot, goes to vapour and whirls into the next while the
+// request is erased and the next one typed. A robot works from the moment it starts to form until
+// it is gone, so nothing pauses for a change. A click opens the robot on show into its parts.
+// Scrolling into the story brings Doodle back.
 
 import { MathUtils, Plane, Raycaster, Vector2, Vector3, type Mesh, type Object3D, type PerspectiveCamera, type Scene, type WebGLRenderer } from "three";
 import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { actFor, type Act } from "./acts";
+import { actFor, STAY, type Act } from "./acts";
 import { fleetMaterials, loadRobot, type FleetEntry, type FleetRobot, type OpeningView, type Surface } from "./fleet";
 import { DISSOLVE } from "./materials";
 import { ARRIVE, LEAVE, Vapour } from "./vapour";
 
-export const HOLD = 1.6, CHANGE = 1.0, CHANGE_FAST = 0.6; // seconds
+export const CHANGE = 1.6, CHANGE_FAST = 0.8; // seconds
 
-type Slot = { word: string; robot: FleetRobot | null; act: Act | null; loading: boolean; failed: boolean };
+/** A robot's act clock starts as it begins to form (`start`, ms); it is whole for `hold` seconds. */
+type Slot = { word: string; robot: FleetRobot | null; act: Act | null; loading: boolean; failed: boolean; start: number; hold: number };
 
 export type OpeningOptions = {
   scene: Scene;
@@ -42,9 +44,11 @@ export type Frame = {
 export function createOpening(o: OpeningOptions) {
   const entries = o.fleet?.robots ?? [];
   const material = fleetMaterials();
+  // Seen for its stay, of which forming and going to vapour take part of a change each.
+  const hold = (slug: string) => (STAY[slug] ?? 3.2) - (LEAVE + 1 - ARRIVE) * CHANGE;
   const slots: Slot[] = [
-    { word: "draws.", robot: null, act: null, loading: false, failed: false },
-    ...entries.map((e) => ({ word: e.word, robot: null, act: null, loading: false, failed: false })),
+    { word: "draws.", robot: null, act: null, loading: false, failed: false, start: 0, hold: hold("doodle") },
+    ...entries.map((e) => ({ word: e.word, robot: null, act: null, loading: false, failed: false, start: 0, hold: hold(e.slug) })),
   ];
   let cycling = o.cycling && entries.length > 0;
   const vapour = new Vapour();
@@ -52,7 +56,7 @@ export function createOpening(o: OpeningOptions) {
   const state = {
     idx: 0, next: 1, from: 0,
     phase: "hold" as "hold" | "change",
-    t0: performance.now(), fast: false, actFrom: performance.now(),
+    t0: performance.now(), fast: false,
     timer: 0, chars: slots[0].word.length,
     open: 0, opening: 0, // the exploded view of a robot other than Doodle: target and now
     visible: 1, // how much of the robot on show is solid, for the shadows
@@ -105,9 +109,9 @@ export function createOpening(o: OpeningOptions) {
   function act(i: number, now: number, f: Frame, dt: number, time?: number) {
     const robot = slots[i].robot, a = slots[i].act;
     if (!robot || !a) return;
-    robot.explode = state.opening;
+    robot.explode = i === state.idx ? state.opening : 0;
     a.update({
-      time: time ?? (now - state.actFrom) / 1000,
+      time: time ?? Math.max(0, (now - slots[i].start) / 1000),
       dt,
       pointer: pointerIn(robot, f.pointer),
       eye: robot.cad.worldToLocal(o.camera.position.clone()),
@@ -122,9 +126,10 @@ export function createOpening(o: OpeningOptions) {
     state.phase = "change";
     state.t0 = now;
     state.fast = fast;
-    // The next robot stands as it will start, so the cloud settles exactly onto it.
+    // The next robot's job starts as it begins to form; until then it stands as it will start.
+    slots[next].start = now + ARRIVE * (fast ? CHANGE_FAST : CHANGE) * 1000;
     if (next !== 0) { slots[next].act!.reset(); act(next, now, f, 0, 0); }
-    vapour.start(surfaceOf(state.from), surfaceOf(next), 0.4);
+    vapour.start(surfaceOf(state.from), surfaceOf(next));
   }
 
   /** Advances the opening frame; true while anything in it moves. */
@@ -147,7 +152,7 @@ export function createOpening(o: OpeningOptions) {
     if (Math.abs(state.opening - state.open) < 1e-3) state.opening = state.open;
     if (state.opening !== was) moving = true;
     // While open, its act holds still.
-    if (state.open > 0 || state.opening > 0) state.actFrom += dt * 1000;
+    if (state.open > 0 || state.opening > 0) slots[state.idx].start += dt * 1000;
 
     if (state.phase === "hold") {
       const length = slots[state.idx].word.length;
@@ -159,7 +164,7 @@ export function createOpening(o: OpeningOptions) {
         // Straight to vapour, open or not: the cloud leaves the robot as it stands.
         if (state.idx !== 0) begin(0, now, f, true);
         else state.t0 = now; // back at the top, Doodle holds first
-      } else if (!f.busy && state.open === 0 && state.opening === 0 && t >= HOLD) {
+      } else if (!f.busy && state.open === 0 && state.opening === 0 && t >= slots[state.idx].hold) {
         // Skip any robot that failed to load; one still on its way wakes the scene when it lands.
         for (let n = slots.length; slots[state.next].failed && n > 0; n--) state.next = (state.next + 1) % slots.length;
         if (state.next === state.idx) cycling = false; // nothing else to show
@@ -183,9 +188,15 @@ export function createOpening(o: OpeningOptions) {
       state.doodle = (state.from === 0 && leaving) || (state.next === 0 && arriving) ? state.visible : 0;
       if (state.from !== 0) slots[state.from].act?.fade(leaving ? 1 - u / LEAVE : 0);
       if (state.next !== 0) slots[state.next].act?.fade(arriving ? (u - ARRIVE) / (1 - ARRIVE) : 0);
+      // Both keep working: the leaving robot until it is gone, the next as it forms; the cloud's
+      // points follow the parts they leave from and land on.
+      if (leaving && state.from !== 0) act(state.from, now, f, dt);
+      if (arriving && state.next !== 0) act(state.next, now, f, dt);
+      vapour.follow(leaving ? surfaceOf(state.from) : null, arriving ? surfaceOf(state.next) : null);
       const fromWord = slots[state.from].word, toWord = slots[state.next].word;
       state.chars = leaving ? Math.round(fromWord.length * (1 - u / LEAVE)) : arriving ? Math.round(toWord.length * MathUtils.clamp((u - ARRIVE) / ((1 - ARRIVE) * 0.8), 0, 1)) : 0;
-      vapour.update(u, now / 1000, 2.3 * o.renderer.getPixelRatio() * 7.5 * (f.height / 900));
+      const ratio = o.renderer.getPixelRatio();
+      vapour.update(u, now / 1000, 2.3 * ratio * 7.5 * (f.height / 900), f.width * ratio, f.height * ratio);
       moving = true;
       if (u >= 1) {
         DISSOLVE.amount.value = 0;
@@ -193,7 +204,7 @@ export function createOpening(o: OpeningOptions) {
         state.doodle = state.next === 0 ? 1 : 0;
         state.idx = state.next;
         state.phase = "hold";
-        state.t0 = state.actFrom = now;
+        state.t0 = now;
         state.next = (state.idx + 1) % slots.length;
         only(state.idx);
         if (state.idx !== 0) slots[state.idx].act?.fade(1);
@@ -209,9 +220,9 @@ export function createOpening(o: OpeningOptions) {
       moving = true;
     }
 
-    // Doodle holding needs no frames: sleep until its turn ends.
+    // Doodle holding still needs no frames: sleep until its turn ends.
     if (!moving && state.phase === "hold" && !f.leave && !f.busy) {
-      const wait = HOLD * 1000 - (now - state.t0);
+      const wait = slots[state.idx].hold * 1000 - (now - state.t0);
       if (wait > 0) state.timer = window.setTimeout(o.invalidate, wait + 5);
     }
     return moving;
@@ -225,12 +236,13 @@ export function createOpening(o: OpeningOptions) {
     get visible() { return state.visible; },
     /** How solid Doodle is: 1 on show, 0 gone to vapour or away. */
     get doodle() { return state.doodle; },
-    /** Doodle's part in the opening frame: at work while it holds, still while it goes to vapour (so
-     *  the cloud leaves it where it stands), away otherwise. */
-    get doodleTurn(): "acting" | "frozen" | "away" {
-      if (!cycling) return "away";
-      if (state.phase === "change") return state.from === 0 ? "frozen" : "away";
-      return state.idx === 0 ? "acting" : "away";
+    /** Whether Doodle is at work in the opening frame: while it is seen, forming and going to vapour
+     *  included. */
+    get doodleActs(): boolean {
+      if (!cycling) return false;
+      if (state.phase === "hold") return state.idx === 0;
+      const u = (performance.now() - state.t0) / 1000 / (state.fast ? CHANGE_FAST : CHANGE);
+      return (state.from === 0 && u < LEAVE) || (state.next === 0 && u >= ARRIVE);
     },
     /** How open the robot on show is, when it is not Doodle. */
     get opened() { return state.opening; },

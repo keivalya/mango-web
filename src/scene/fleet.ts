@@ -119,7 +119,7 @@ export type OpeningView = { azimuth: number; elevation: number; doodle: Silhouet
 /** Points spread evenly over a robot's surfaces, for the vapour. Each sits in the frame of the
  *  object that carries it (`owners`, whose world matrix places it), in CAD mm, with its colour. */
 export type Surface = { local: Float32Array; owner: Uint16Array; color: Float32Array; owners: Object3D[]; grain: number };
-export const SAMPLES = 7000;
+export const SAMPLES = 9000;
 
 /** Seeded, so every visit dissolves the same way. */
 function random(seed: number) {

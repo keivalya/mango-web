@@ -45,7 +45,7 @@ export function detailed(material: MeshPhysicalMaterial, detail: Detail, key: st
         `#include <clipping_planes_fragment>
         float mgEdge = 0.0;
         if (mgDissolve > 0.0) {
-          // Gone to vapour where the noise is below the amount; a warm rim where it is just going.
+          // Gone to vapour where the noise is below the amount; a glowing rim where it is just going.
           float mgV = mg_vapour(vCad, mgDissolveScale) - mgDissolve * 1.04 + 0.02;
           if (mgV < 0.0) discard;
           mgEdge = 1.0 - smoothstep(0.0, 0.07, mgV);
@@ -56,7 +56,8 @@ export function detailed(material: MeshPhysicalMaterial, detail: Detail, key: st
       .replace(
         "#include <emissivemap_fragment>",
         `#include <emissivemap_fragment>
-        totalEmissiveRadiance += vec3(1.0, 0.62, 0.16) * mgEdge * 1.6;`,
+        // The rim glows in the surface's own colour, lifted toward white: the robot's own vapour.
+        totalEmissiveRadiance += mix(diffuseColor.rgb, vec3(1.0), 0.3) * mgEdge * 1.5;`,
       )
       .replace(
         "#include <roughnessmap_fragment>",

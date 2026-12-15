@@ -268,9 +268,7 @@ export async function createStage(opts: StageOptions): Promise<Stage> {
 
   /** Advances Doodle's drawing; true while it moves. */
   function drawing(dt: number): boolean {
-    const turn = hero.doodleTurn;
-    if (turn === "frozen") return false;
-    const want = turn === "acting" && s.p <= 0.004 && s.userTarget < 0.5 && s.userExplode < 0.01 ? 1 : 0;
+    const want = hero.doodleActs && s.p <= 0.004 && s.userTarget < 0.5 && s.userExplode < 0.01 ? 1 : 0;
     draw.on = damp(draw.on, want, want ? 2.4 : 4, dt);
     if (Math.abs(draw.on - want) < 1e-3) draw.on = want;
     if (draw.on > 0 && want) {

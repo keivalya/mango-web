@@ -1,8 +1,9 @@
 // What each robot of the opening frame does while it is on show, in its own place. Joints follow
 // Mango's kinematic replay wherever the replay shows the job (a gait, a pick, a strike, a sort);
 // robots whose replay drives across the floor keep their wheels turning while the world moves
-// instead (terrain under the rover, air past the racer); the lamp and the sun tracker follow the
-// cursor. Props (ink, kibble, water, bricks in flight) live in the robot's CAD frame, in mm.
+// instead (terrain under the rover, air past the racer); the lamp looks out at you and, like the sun
+// tracker, follows the cursor. Props (ink, kibble, water, bricks in flight) live in the robot's CAD
+// frame, in mm.
 
 import {
   BufferAttribute,
@@ -332,63 +333,195 @@ function fetch(robot: FleetRobot): Act {
 }
 
 function lamp(robot: FleetRobot): Act {
-  // Curious about the cursor: the base turns to it, the arm rises or ducks, the head looks at it,
-  // each joint on a lively spring. A soft pool of light lands where it looks. Without a mouse, the
-  // replay's glance around the desk.
+  // A character more than a light, after research on expressive lamp motion: the head leads and the
+  // body follows, attention is a look, quick bouncy motion is joy and a sudden jerk is fright. It
+  // wakes as it forms, head bowed, rising as its light flickers on; looks about; notices you with a
+  // nod; leans in, curious; and gives a happy bounce as it goes. With a mouse it
+  // watches the cursor in glances, leans in to peer when the cursor comes close, flinches from a
+  // sudden flick and nods when the cursor rests. It never rises above its height at rest, so it
+  // stays clear of the headline: the elbow dips as the shade lifts.
   const diffuser = robot.part("diffuser")!, led = robot.part("led_module")!;
-  const joints = ["yaw", "shoulder", "elbow", "head"];
-  const springs = joints.map(() => new Spring());
   const lightAt = diffuser.centre.clone();
   const lightDir = diffuser.centre.clone().sub(led.centre).normalize();
-  const restHead = diffuser.centre.z;
-  let aim = [0, 0, 0, 0];
-  const pool = new Mesh(new PlaneGeometry(2, 2), new MeshBasicMaterial({ color: new Color("#ffc65c"), map: glow(), transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
-  pool.renderOrder = 2;
-  pool.layers.set(OVERLAY);
-  robot.cad.add(pool);
+  const centre = robot.box.getCenter(new Vector3());
   const height = robot.box.max.z;
-  let poolBase = 0;
+  // The head's outline, to keep its highest point no higher than the lamp stands at rest.
+  const corners: Vector3[] = [];
+  for (const id of ["shade_rim", "head_shell", "diffuser"]) {
+    const b = robot.part(id)?.box;
+    if (b) for (let k = 0; k < 8; k++) corners.push(new Vector3(k & 1 ? b.max.x : b.min.x, k & 2 ? b.max.y : b.min.y, k & 4 ? b.max.z : b.min.z));
+  }
+  const c = new Vector3();
+  const highest = () => {
+    const m = robot.chainMatrix(diffuser.chain, tmpM);
+    return corners.reduce((h, k) => Math.max(h, c.copy(k).applyMatrix4(m).z), -Infinity);
+  };
+  // The base turns about one upright axis and the shoulder, elbow and head all pitch about parallel
+  // ones, so the shade's angle is simply their sum: a gaze is solved directly for any posture.
+  const links = robot.chains[diffuser.chain];
+  const yawAt = new Vector3(...links[0].o), headAt = new Vector3(...links[links.length - 1].o);
+  const arm = robot.chains.findIndex((l) => l.length === links.length - 1);
+  const heading = Math.atan2(diffuser.centre.y - yawAt.y, diffuser.centre.x - yawAt.x);
+  const restPitch = Math.atan2(lightDir.z, lightDir.y);
+  const DEG = 180 / Math.PI;
+  const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
   const p = new Vector3(), d = new Vector3();
-  let visible = 1;
+  const gaze = (target: Vector3, shoulder: number, elbow: number) => {
+    const yaw = MathUtils.clamp(wrap(Math.atan2(target.y - yawAt.y, target.x - yawAt.x) - heading) * DEG, -80, 80);
+    robot.angles.yaw = yaw; robot.angles.shoulder = shoulder; robot.angles.elbow = elbow;
+    const at = p.copy(headAt).applyMatrix4(robot.chainMatrix(arm, tmpM));
+    const to = d.copy(target).sub(at);
+    const ahead = -to.x * Math.sin(yaw / DEG) + to.y * Math.cos(yaw / DEG);
+    return { yaw, head: MathUtils.clamp((Math.atan2(to.z, ahead) - restPitch) * DEG - shoulder - elbow, -120, 120) };
+  };
+
+  const shade = diffuser.box.getSize(new Vector3()).length();
+  const soft = (color: string) => new MeshBasicMaterial({ color: new Color(color), map: glow(), transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
+  const pool = new Mesh(new PlaneGeometry(2, 2), soft("#ffc65c"));
+  const halo = new Mesh(new PlaneGeometry(1, 1), soft("#ffd27a"));
+  pool.renderOrder = 2;
+  halo.renderOrder = 3;
+  pool.layers.set(OVERLAY);
+  halo.layers.set(OVERLAY);
+  robot.cad.add(pool, halo);
+  let poolBase = 0, haloBase = 0, visible = 1;
+  const show = () => {
+    (pool.material as MeshBasicMaterial).opacity = poolBase * visible;
+    (halo.material as MeshBasicMaterial).opacity = haloBase * visible;
+  };
+
+  const springs = { yaw: new Spring(), shoulder: new Spring(), elbow: new Spring(), head: new Spring() };
+  const toward = new Vector3(), side = new Vector3(), look = new Vector3(), last = new Vector3(), world = new Vector3();
+  const shadeNow = lightAt.clone();
+  let fresh = true, hasLast = false, dip = 0;
+  let now = 0, speed = 0, rest = 0, near = 0, startled = -9, nodded = -9;
+  // A dip of the head and back, n times over the span: a nod.
+  const nod = (s: number, n: number, span: number) => (s > 0 && s < span ? 0.5 - 0.5 * Math.cos((2 * Math.PI * n * s) / span) : 0);
+
   return {
     update(cue) {
-      robot.play(0.4 + cue.time * 1.15);
-      if (cue.pointer) {
-        const target = cue.pointer;
-        // It ducks toward a low cursor but never rises above where it stands at rest: the head looks
-        // up instead, so the lamp stays clear of the headline.
-        const goal = MathUtils.clamp(target.z, restHead - 70, restHead - 6);
-        aim = solve(robot, joints, [[-80, 80], [-14, 26], [-16, 36], [-24, 64]], aim, () => {
-          const m = robot.chainMatrix(diffuser.chain, tmpM);
-          p.copy(lightAt).applyMatrix4(m);
-          d.copy(lightDir).transformDirection(m);
-          const look = tmpV.copy(target).sub(p).normalize();
-          return -d.dot(look) + 0.0011 * Math.abs(p.z - goal) / 10 + 0.03 * Math.max(0, p.z - restHead) + 0.00001 * (aim[1] ** 2 + aim[2] ** 2);
-        });
-        joints.forEach((j, i) => { robot.angles[j] = springs[i].step(aim[i], cue.dt, i === 0 ? 7 : 9, 0.42); });
-      } else {
-        joints.forEach((j, i) => { springs[i].x = robot.angles[j] ?? 0; springs[i].v = 0; aim[i] = springs[i].x; });
+      const t = cue.time, dt = Math.min(cue.dt, 0.05);
+      now += dt;
+      robot.play(0.4);
+      // Toward you, flat, and across: the frame its looks are placed in.
+      toward.copy(cue.eye).sub(centre).setZ(0).normalize();
+      side.copy(toward).cross(up).normalize();
+      const viewer = tmpV2.copy(centre).lerp(cue.eye, 0.6);
+
+      // --- Waking, looking about, noticing you (the first second and a half) ---
+      const awake = smooth((t - 0.1) / 0.85);
+      const light = smooth((t - 0.3) / 0.3) * (t > 0.32 && t < 0.56 && Math.sin(t * 70) < -0.2 ? 0.35 : 1);
+      const noticed = t >= 1.55;
+      if (!noticed) {
+        // At the desk in front of it while it sleeps, rising as it wakes; then a glance one way and the other.
+        look.copy(centre).addScaledVector(toward, height * 0.7).setZ(MathUtils.lerp(-height * 0.4, height * 0.75, awake));
+        const glance = smooth((t - 0.88) / 0.24) - 1.8 * smooth((t - 1.18) / 0.26);
+        look.addScaledVector(side, glance * height * 0.6);
       }
+
+      // --- The cursor: where it is, how fast it moves, whether it rests or comes close ---
+      let cursor = false;
+      if (cue.pointer) {
+        cursor = true;
+        if (hasLast && dt > 0) speed = MathUtils.lerp(speed, last.distanceTo(cue.pointer) / dt / height, 0.35);
+        last.copy(cue.pointer);
+        hasLast = true;
+        rest = speed < 0.4 ? rest + dt : 0;
+        near = MathUtils.lerp(near, cue.pointer.distanceTo(shadeNow) < height * 0.55 ? 1 : 0, 1 - Math.exp(-dt * 4));
+        if (noticed && speed > 9 && now - startled > 1.6) startled = now;
+        if (noticed && rest > 1.1 && now - nodded > 2.6 && now - startled > 1) nodded = now;
+      } else {
+        hasLast = false;
+        speed = 0;
+        near = MathUtils.lerp(near, 0, 1 - Math.exp(-dt * 4));
+      }
+
+      // --- Attention: you, or the cursor; the springs below carry the gaze smoothly to it ---
+      if (noticed) {
+        if (cursor) look.copy(cue.pointer!).lerp(cue.eye, 0.3);
+        else look.copy(viewer);
+      }
+
+      // --- Moods ---
+      const curious = cursor ? near : smooth((t - 2.12) / 0.35) * (1 - smooth((t - 2.78) / 0.3));
+      const sStartle = now - startled;
+      const fright = sStartle < 0 ? 0 : sStartle < 0.1 ? sStartle / 0.1 : Math.exp(-(sStartle - 0.1) * 3.2);
+      const bounce = cursor ? 0 : nod(t - 2.75, 2, 0.8);
+      const greet = nod(t - 1.6, 1, 0.55);
+      const ack = nod(now - nodded, 1, 0.5);
+      const breathe = Math.sin(now * 2.4);
+
+      // Posture: slumped asleep, leaning in when curious; then the head aims the shade where it looks.
+      const sleep = 1 - awake;
+      const shoulder = 10 * sleep - 17 * curious;
+      const elbow = -26 * sleep - 16 * curious;
+      const aim = gaze(look, shoulder, elbow);
+      const head = aim.head - 22 * sleep - 6 * curious;
+      // Curious, it peers slowly from one side and then the other.
+      aim.yaw += 6 * curious * Math.sin(now * 2.3);
+
+      // The joints follow on well-damped springs: the head leads, the body follows a little behind.
+      if (fresh) {
+        springs.yaw.x = aim.yaw; springs.shoulder.x = shoulder; springs.elbow.x = elbow; springs.head.x = head;
+        for (const s of Object.values(springs)) s.v = 0;
+        fresh = false;
+      }
+      const jerk = 1 + 1.5 * fright;
+      const angles = {
+        yaw: springs.yaw.step(aim.yaw, dt, 5.5 * jerk, 0.85),
+        shoulder: springs.shoulder.step(shoulder, dt, 5.5 * jerk, 0.85),
+        elbow: springs.elbow.step(elbow, dt, 6 * jerk, 0.85),
+        head: springs.head.step(head, dt, 9 * jerk, 0.72),
+      };
+      // Quick gestures on top: nods, a bob for joy, a flinch back with the head thrown up, breathing.
+      angles.head += -15 * greet - 9 * ack + 24 * fright + 6 * bounce;
+      angles.shoulder += 13 * fright + 0.8 * breathe * awake;
+      angles.elbow += -11 * bounce;
+      // Keep the head below its height at rest: dip the elbow and lift the head as much, so the gaze
+      // holds. The least dip that does it, found by halving, eased in time so it never steps.
+      Object.assign(robot.angles, angles);
+      const over = (dip: number) => {
+        robot.angles.elbow = angles.elbow - dip;
+        robot.angles.head = angles.head + dip;
+        return highest() > height + 1;
+      };
+      let need = 0;
+      if (over(0)) {
+        let lo = 0, hi = 40;
+        for (let k = 0; k < 9; k++) { const mid = (lo + hi) / 2; if (over(mid)) lo = mid; else hi = mid; }
+        need = hi;
+      }
+      dip = need > dip ? MathUtils.lerp(dip, need, 1 - Math.exp(-dt * 30)) : MathUtils.lerp(dip, need, 1 - Math.exp(-dt * 6));
+      robot.angles.elbow = angles.elbow - dip;
+      robot.angles.head = angles.head + dip;
       robot.update();
-      // Where the light falls on the desk.
+
+      // Its light: on as it wakes, bright with fright and joy, breathing softly; brightest seen straight on.
       const m = robot.chainMatrix(diffuser.chain, tmpM);
       p.copy(lightAt).applyMatrix4(m);
       d.copy(lightDir).transformDirection(m);
+      shadeNow.copy(p);
+      const glowing = light * (1 + 0.5 * fright + 0.25 * bounce + 0.15 * greet) * (1 + 0.05 * breathe);
+      const toEye = tmpV.copy(cue.eye).sub(p).normalize();
+      haloBase = 0.55 * glowing * MathUtils.smoothstep(d.dot(toEye), 0.55, 0.97);
+      halo.position.copy(p).addScaledVector(d, shade * 0.2);
+      halo.scale.setScalar(shade * 1.7);
+      halo.lookAt(robot.cad.localToWorld(world.copy(cue.eye)));
+      // Where the light falls on the desk, softer and fainter the further it travels.
       const s = d.z < -0.05 ? -p.z / d.z : Infinity;
-      // Light lands on the desk where the head looks, softer and fainter the further it travels.
-      const near = 1 - MathUtils.smoothstep(s, height * 0.55, height * 1.25);
-      if (near > 0) {
+      const close = 1 - MathUtils.smoothstep(s, height * 0.55, height * 1.25);
+      if (close > 0) {
         const spot = tmpV.copy(p).addScaledVector(d, s);
         const spread = 34 + s * 0.3;
         pool.position.set(spot.x, spot.y, 0.4);
         pool.scale.set(spread / Math.max(0.55, -d.z), spread, 1);
         pool.rotation.z = Math.atan2(d.y, d.x);
-        poolBase = 0.5 * near;
+        poolBase = 0.5 * close * glowing;
       } else poolBase = 0;
-      (pool.material as MeshBasicMaterial).opacity = poolBase * visible;
+      show();
     },
-    fade(v) { visible = v; (pool.material as MeshBasicMaterial).opacity = poolBase * v; },
-    reset() { springs.forEach((s) => { s.x = 0; s.v = 0; }); aim = [0, 0, 0, 0]; },
+    fade(v) { visible = v; show(); },
+    reset() { shadeNow.copy(lightAt); fresh = true; dip = 0; hasLast = false; now = 0; speed = 0; rest = 0; near = 0; startled = -9; nodded = -9; },
   };
 }
 
@@ -716,7 +849,8 @@ function gardener(robot: FleetRobot): Act {
 }
 
 function arm(robot: FleetRobot): Act {
-  return replayed(robot, 0.15, 1.2);
+  // Brisk enough that the cube is set down before the arm goes to vapour.
+  return replayed(robot, 0.05, 1.45);
 }
 
 function racer(robot: FleetRobot): Act {
@@ -801,6 +935,13 @@ function feeder(robot: FleetRobot): Act {
     reset: () => { bits.forEach((b) => { b.on = false; }); n = 0; piled = 0; },
   });
 }
+
+/** How long each robot is seen (s), from the moment it starts to form until it is gone: long enough
+ *  to show its job once, cleanly. It keeps working all that time, through both changes. */
+export const STAY: Record<string, number> = {
+  doodle: 3.0, quadruped: 3.0, sweep: 3.0, scara: 3.5, suntracker: 3.0, fetch: 3.3, lamp: 3.5, rover: 3.0,
+  musician: 3.2, balancer: 3.0, sorter: 3.5, butler: 3.0, gardener: 3.2, arm: 3.5, racer: 3.0, feeder: 3.3,
+};
 
 const ACTS: Record<string, (robot: FleetRobot) => Act> = {
   quadruped, sweep, scara, suntracker, fetch, lamp, rover, musician, balancer, sorter, butler, gardener, arm, racer, feeder,
