@@ -97,6 +97,8 @@ directions, and there is no scroll-jacking.
 - `robots/` is the source of `public/fleet/`: one Mango build per robot of the opening frame
   (`robot.json` and the STL of each part it lists). Only `npm run fleet` reads it; the site build
   does not.
+- `mango-launch-videos/` (ignored by git) holds the final renders of the launch film: the preview
+  cut, 1080p and 4K.
 
 ## Regenerating assets
 
