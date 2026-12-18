@@ -94,6 +94,9 @@ directions, and there is no scroll-jacking.
     joint chains and the replay at 30 Hz;
   - `stills/`, the poster and fallback frames, with `stills.json` for their label positions;
   - the Geist subset (OFL, licence alongside), the favicon and `og.jpg`.
+- `robots/` is the source of `public/fleet/`: one Mango build per robot of the opening frame
+  (`robot.json` and the STL of each part it lists). Only `npm run fleet` reads it; the site build
+  does not.
 
 ## Regenerating assets
 
@@ -103,7 +106,7 @@ directions, and there is no scroll-jacking.
   `MANGO=/path/to/mango`. The site build does not need it.
 - **Robots of the opening frame.** `npm run fleet` packs them into `public/fleet/` and
   `src/fleet.json`. It reads a folder of Mango builds, one per robot (`robot.json` with its parts,
-  materials, colours, joint chains and replay, and an STL per part): `../mango-countless/render/robots` by default, or
+  materials, colours, joint chains and replay, and an STL per part): `robots/` by default, or
   set `FLEET=/path/to/robots`. The order and the request endings are at the top of
   `scripts/pack_fleet.mjs`.
 - **Stills and social image.** The posters, the fallback stills and `og.jpg` are rendered from the

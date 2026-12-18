@@ -20,7 +20,7 @@ import { ALL_EXTENSIONS, EXTMeshoptCompression } from "@gltf-transform/extension
 import { quantize, reorder } from "@gltf-transform/functions";
 import { MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 
-const dir = process.argv[2] ?? process.env.FLEET ?? "../mango-countless/render/robots";
+const dir = process.argv[2] ?? process.env.FLEET ?? "robots";
 const outDir = "public/fleet";
 await mkdir(outDir, { recursive: true });
 
